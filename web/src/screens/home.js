@@ -91,7 +91,7 @@ export function Home({ owner }) {
       </div>
       ${todays.length > 0 && html`<${BirthdayCard} owner=${owner} people=${todays} />`}
       ${soon.length > 0 && html`<div class="card small birthday-soon">🎈 ${soon.map(({ profile, inDays }) =>
-        `${inDays === 1 ? 'Mañana' : `En ${inDays} días`} es el cumpleaños de ${profile.id === owner ? 'ti' : profile.name}`).join(' · ')}</div>`}
+        `${inDays === 1 ? 'Mañana' : `En ${inDays} días`} es ${profile.id === owner ? 'tu cumpleaños' : `el cumpleaños de ${profile.name}`}`).join(' · ')}</div>`}
       ${membership && membership.daysLeft <= 5 && membership.daysLeft >= -7 && html`<a class="notice" href="#/mas" style="margin-bottom:12px">
         <span class="notice-icon">🎫</span><span class="spacer"><b>${membership.daysLeft < 0 ? 'Tu membresía ya venció' : membership.daysLeft === 0 ? 'Tu membresía vence hoy' : `Tu membresía vence en ${membership.daysLeft} ${membership.daysLeft === 1 ? 'día' : 'días'}`}</b>
         <span class="small muted">Cuando renueves, anótalo en Más → Membresía del gimnasio</span></span><span class="chev">›</span></a>`}
@@ -264,10 +264,14 @@ function FamilyFeed({ owner }) {
   const events = data.familyActivity(7).slice(0, 4);
   return html`<${Section} title="Familia">
     <div class="list">
-      ${events.length === 0 && html`<div class="row static muted small">Cuando alguien de la familia termine un entrenamiento o haga un récord, aparecerá aquí.</div>`}
-      ${events.map((e) => html`<${Row} icon=${html`<span class="avatar small-avatar" aria-hidden="true">${e.profile.name.slice(0, 1).toUpperCase()}</span>`}
-        title=${`${e.profile.id === owner ? 'Tú' : e.profile.name} ${e.profile.id === owner ? e.title.replace('terminó', 'terminaste') : e.title}${e.kind === 'record' ? ' 🏆' : ''}`}
-        sub=${`${e.detail} · ${agoTime(e.date)}${e.mood ? ` · ${data.MOODS[e.mood].split(' ')[0]}` : ''}`} />`)}
+      ${events.length === 0 && html`<div class="row static muted small">Cuando alguien de la familia termine un entrenamiento, aparecerá aquí con sus récords.</div>`}
+      ${events.map((e) => html`<${Row} key=${e.id} icon=${html`<span class="avatar small-avatar" aria-hidden="true">${e.profile.name.slice(0, 1).toUpperCase()}</span>`}
+        title=${e.profile.id === owner ? `Terminaste ${e.dayName}` : `${e.profile.name} terminó ${e.dayName}`}
+        sub=${[`${e.sets} series`, e.duration && D.formatDuration(e.duration), agoTime(e.date), e.mood && data.MOODS[e.mood].split(' ')[0]].filter(Boolean).join(' · ')}>
+        ${e.records.length > 0 && html`<div class="sub feed-record">🏆 ${e.records.length === 1
+          ? `Récord en ${N(e.records[0].name)} · ${e.records[0].label}`
+          : `${e.records.length} récords: ${e.records.slice(0, 2).map((r) => N(r.name)).join(', ')}${e.records.length > 2 ? ` y ${e.records.length - 2} más` : ''}`}</div>`}
+      <//>`)}
     </div><//>`;
 }
 function agoTime(t) {

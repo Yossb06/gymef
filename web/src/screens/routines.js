@@ -157,8 +157,8 @@ export function DayDetail({ owner, id }) {
         <div class="list">
           ${entries.length === 0 && html`<div class="row static muted">Día de descanso. Añade ejercicios para entrenarlo.</div>`}
           ${data.blocks(entries).map((block) => (block.length > 1 ? html`
-            <div class="block">
-              <div class="block-head"><span class="spacer"><b>${data.blockName(block.length)}</b> · sin descanso entre ellos</span>
+            <div class="superset">
+              <div class="superset-head"><span class="spacer"><b>${data.blockName(block.length)}</b> · sin descanso entre ellos</span>
                 <button class="btn plain" onClick=${() => run(() => data.ungroupEntries(id, owner, block[0].group))}>Separar</button></div>
               ${block.map((e) => entryRow(e, entries.indexOf(e)))}
             </div>` : entryRow(block[0], entries.indexOf(block[0]))))}
@@ -211,7 +211,7 @@ function EntryEditor({ owner, entry, onClose, onReplace }) {
         <${Field} label="Descanso (opcional)">
           <div class="grid2"><${Input} inputmode="numeric" placeholder="min" value=${restMin} onInput=${num(setRestMin)} /><${Input} inputmode="numeric" placeholder="seg" value=${restSec} onInput=${num(setRestSec)} /></div><//>
         <div class="hstack wrap" style="margin-top:8px">${[60, 90, 120, 150, 180].map((s) => html`<button class="btn" onClick=${() => { setRestMin(String(Math.floor(s / 60))); setRestSec(String(s % 60)); }}>${D.display(s / 60)} min</button>`)}
-          <button class="btn" onClick=${() => { setRestMin(''); setRestSec(''); }}>Sin descanso</button></div>
+          <button class="btn" onClick=${() => { setRestMin(''); setRestSec(''); }}>Borrar</button></div>
         <${Field} label="Nota"><textarea class="input" value=${note} onInput=${(e) => setNote(e.target.value)} /><//>
       </div>
       <div class="stack" style="margin-top:12px">

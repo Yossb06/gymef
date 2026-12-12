@@ -4,6 +4,11 @@ import * as D from '../domain.js';
 import { N } from '../catalog.js';
 import { Page, Section, Row, Segmented, Stat, LineChart } from '../ui.js';
 
+// Etiquetas cortas para que los seis periodos quepan en una sola fila en el teléfono.
+const PERIOD_TABS = { week: 'Semana', fourWeeks: '4 sem', threeMonths: '3 m', sixMonths: '6 m', year: '1 año', all: 'Todo' };
+// Verde: progresando; naranja: posible estancamiento; el resto, neutro.
+const TREND_BADGE = { progressing: 'good', possiblePlateau: 'warn' };
+
 const periodState = { value: 'threeMonths' };
 
 export function ProgressView({ owner }) {
@@ -14,7 +19,7 @@ export function ProgressView({ owner }) {
   const o = intel.overview;
   return html`
     <${Page} title="Progreso" large>
-      <${Segmented} options=${D.PERIODS} value=${period} onChange=${setPeriod} />
+      <${Segmented} options=${PERIOD_TABS} titles=${D.PERIODS} value=${period} onChange=${setPeriod} />
       <div class="stats" style="margin-top:12px">
         <${Stat} value=${o.workouts} label="Entrenamientos" /><${Stat} value=${o.sets} label="Series" />
         <${Stat} value=${o.reps} label="Reps" /><${Stat} value=${o.averageDuration ? D.formatDuration(o.averageDuration) : '—'} label="Duración media" />
@@ -26,7 +31,7 @@ export function ProgressView({ owner }) {
         <div class="list">
           ${intel.analyses.length === 0 && html`<div class="row static muted">Completa entrenamientos para ver tu progreso.</div>`}
           ${intel.analyses.map((a) => html`<${Row} title=${N(a.group.name)} sub=${D.keyConfigLabel(a.group.key)} href=${`progreso/${encodeURIComponent(a.group.id)}`}
-            right=${html`<span class=${`badge ${a.trend.state === 'progressing' ? 'on' : ''}`}>${D.TREND_TITLES[a.trend.state]}</span>`} />`)}
+            right=${html`<span class=${`badge ${TREND_BADGE[a.trend.state] ?? ''}`}>${D.TREND_TITLES[a.trend.state]}</span>`} />`)}
         </div>
       <//>
       ${intel.records.length > 0 && html`<${Section} title="Récords del periodo">
@@ -59,13 +64,13 @@ export function ExerciseProgress({ owner, id }) {
       <div class="card">
         <div style="font-size:20px;font-weight:700">${N(group.name)}</div>
         <div class="small muted">${D.keyConfigLabel(group.key)}</div>
-        <div style="margin-top:8px"><span class=${`badge ${t.state === 'progressing' ? 'on' : ''}`}>${D.TREND_TITLES[t.state]}</span></div>
+        <div style="margin-top:8px"><span class=${`badge ${TREND_BADGE[t.state] ?? ''}`}>${D.TREND_TITLES[t.state]}</span></div>
         <div class="small muted" style="margin-top:6px">${t.explanation}</div>
       </div>
       ${suggestion && html`<div class="suggest" style="margin-top:12px"><div class="k">Próxima vez · ${suggestion[0]} · ${D.PROGRESSION_TITLES[suggestion[1].kind]}</div><b>${D.progressionCompact(suggestion[1])}</b></div>`}
       <div class="card stack" style="margin-top:12px">
         <${Segmented} options=${metrics} value=${current} onChange=${setMetric} />
-        <${Segmented} options=${D.PERIODS} value=${period} onChange=${setPeriod} />
+        <${Segmented} options=${PERIOD_TABS} titles=${D.PERIODS} value=${period} onChange=${setPeriod} />
         <${LineChart} points=${points} format=${(v) => D.display(Math.round(v * 10) / 10)} />
         ${points.length > 0 && html`<div class="small muted center">Mejor valor por sesión${suffix}</div>`}
       </div>

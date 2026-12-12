@@ -40,13 +40,18 @@ export const activeTheme = () => themeByID(activeThemeID());
 export const themeEmoji = () => activeTheme().emoji;
 
 /** Aplica la apariencia al documento (variables CSS y atributos data-*). `celebrate`: hoy cumple años alguien. */
+let applied = null;
 export function applyAppearance(appearance, { celebrate = birthday } = {}) {
   current = { ...DEFAULT_APPEARANCE, ...(appearance ?? {}) };
   birthday = celebrate;
-  try { localStorage.setItem(CACHE_KEY, JSON.stringify(current)); } catch {}
-  const root = document.documentElement;
   const dark = current.mode === 'dark' || (current.mode === 'auto' && prefersDark.matches);
   const id = activeThemeID();
+  // Se llama en cada repintado de la app: si nada cambió, no se vuelve a escribir en el dispositivo ni en la página.
+  const signature = JSON.stringify([current, dark, id]);
+  if (signature === applied) return;
+  applied = signature;
+  try { localStorage.setItem(CACHE_KEY, JSON.stringify(current)); } catch {}
+  const root = document.documentElement;
   const theme = themeByID(id);
   root.dataset.mode = dark ? 'dark' : 'light';
   root.dataset.season = id;

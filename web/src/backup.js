@@ -1,5 +1,5 @@
 // Respaldo estructurado V1, compatible con BackupStore de la app iOS (fechas en segundos Unix).
-import { store, KINDS } from './store.js';
+import { store } from './store.js';
 import { isUnit, zeroLoad } from './domain.js';
 
 const SECTIONS = {
@@ -78,12 +78,22 @@ function validate(b) {
   for (const m of b.memberships) check(profiles.has(m.profileID) && date(m.paidAt) && Number.isInteger(m.months) && m.months > 0 && (m.price == null || m.price >= 0));
 }
 
-/** Sustituye todos los datos de la cuenta por los del respaldo (las fotos no viajan en el respaldo). */
+/**
+ * Sustituye todos los datos de la cuenta por los del respaldo. Las fotos de progreso y los medios de los ejercicios
+ * no viajan en el respaldo: se conservan los que siguen teniendo dueño (su perfil o su ejercicio está en el respaldo)
+ * y solo se quitan los que quedarían huérfanos. (Antes, importar borraba todos los medios de los ejercicios.)
+ */
 export function restore(b) {
+  const profiles = new Set(b.profiles.map((p) => p.id));
+  const exercises = new Set(b.exercises.map((e) => e.id));
+  const orphans = [];
   store.batch(() => {
-    for (const kind of KINDS) if (kind !== 'photos') for (const r of store.all(kind)) store.remove(kind, r.id);
+    for (const kind of Object.keys(SECTIONS)) for (const r of store.all(kind)) store.remove(kind, r.id);
+    for (const p of store.all('photos')) if (!profiles.has(p.profileID)) { orphans.push([p.id, {}]); store.remove('photos', p.id); }
+    for (const m of store.all('exerciseMedia')) if (!exercises.has(m.exerciseID)) { orphans.push([m.id, { name: `media/${m.id}.${m.ext}` }]); store.remove('exerciseMedia', m.id); }
     for (const kind of Object.keys(SECTIONS)) for (const item of b[kind]) store.put(kind, normalize(kind, item));
   });
+  for (const [id, options] of orphans) store.deleteBlob(id, options).catch(() => {});
 }
 function normalize(kind, item) {
   const out = { ...item };

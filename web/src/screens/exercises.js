@@ -74,7 +74,7 @@ function SearchList({ onPick, hrefFor, selected }) {
     onClick=${onPick && (() => onPick(e))} href=${e.id ? hrefFor?.(e) : undefined} chevron=${!selected}
     right=${selected && html`<span class=${`pick ${selected.has(pickKey(e)) ? 'on' : ''}`}>${selected.has(pickKey(e)) && html`<${Icon} name="check" size=${16} />`}</span>`} />`;
   return html`
-    <input class="input" type="search" placeholder="Buscar en español o inglés, por músculo o equipo" value=${query} onInput=${(e) => setQuery(e.target.value)} />
+    <input class="input" type="search" placeholder="Buscar ejercicio, músculo o equipo" value=${query} onInput=${(e) => setQuery(e.target.value)} />
     <div class="chips">
       <button class=${`chip ${!muscle ? 'on' : ''}`} onClick=${() => setMuscle('')}>Todos</button>
       ${muscles.map((m) => html`<button class=${`chip ${muscle === m ? 'on' : ''}`} style=${`--tint:${D.muscleColor(m)}`} onClick=${() => setMuscle(muscle === m ? '' : m)}><i></i>${m}</button>`)}

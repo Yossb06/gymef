@@ -51,16 +51,24 @@ Ambas usan el mismo proyecto de Supabase, así que los datos son los mismos en l
 
 ## Pruebas
 
-Con el servidor local abierto, http://localhost:8765/tests/ ejecuta las pruebas de reglas portadas de `GymEFTests`
-(progresión, récords, 1RM, gráficas, volumen y tendencias).
+Con el servidor de pruebas abierto, http://localhost:8766/tests/ ejecuta:
+
+- las reglas portadas de `GymEFTests` (progresión, récords, 1RM, gráficas, volumen y tendencias);
+- el almacén y la sincronización contra una nube simulada en memoria (`tests/store.test.js`): abrir sin red,
+  dos teléfonos, borrar o editar durante un envío, descargas de más de 1000 filas, cambio de cuenta y fotos sin señal.
+  No tocan Supabase ni los datos de la app.
 
 ## Probar en la Mac sin publicar
 
 ```sh
-python3 -m http.server 8765 --directory web
+python3 -I Scripts/serve-web.py
 ```
 
-y abrir http://localhost:8765 (con `config.js` vacío usa el modo local).
+y abrir http://localhost:8766. Este servidor entrega un `config.js` vacío, así que la app corre en **modo local**
+(los datos viven solo en ese navegador) aunque `web/config.js` ya apunte al Supabase de la familia.
+
+> No abrir `web/` con `python3 -m http.server` y la cuenta real para «probar»: con el `config.js` publicado esa
+> página trabaja sobre los datos reales de la familia.
 
 ## Estructura
 

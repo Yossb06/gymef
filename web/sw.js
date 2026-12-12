@@ -1,14 +1,18 @@
 // Guarda la app completa para abrirla al instante y sin conexión. Los datos van por IndexedDB/Supabase, no por aquí.
 // VERSION y SHELL los actualiza Scripts/release-web.py antes de cada publicación: si cambian, el navegador
 // instala la versión nueva en segundo plano y la app muestra «Hay una versión nueva».
-const VERSION = '2026-11-19.3c862b1';
+const VERSION = '2026-12-11.24e2a1a';
 const SHELL = ["./", "config.js", "icons/icon-180.png", "icons/icon-192.png", "icons/icon-512.png", "index.html", "manifest.webmanifest", "src/backup.js", "src/catalog.js", "src/data.js", "src/domain.js", "src/exercise-illustrations.js", "src/exercise-images.js", "src/guides.js", "src/keypad.js", "src/main.js", "src/media.js", "src/screens/body.js", "src/screens/exercises.js", "src/screens/history.js", "src/screens/home.js", "src/screens/more.js", "src/screens/progress.js", "src/screens/routines.js", "src/screens/start.js", "src/screens/tools.js", "src/screens/workout.js", "src/session.js", "src/store.js", "src/theme.js", "src/ui.js", "styles.css", "vendor/preact-htm.js", "vendor/supabase.js"];
 
 const CACHE = `gymef-${VERSION}`;
 // Fotos de ejercicios (media/): se guardan la primera vez que se ven y se conservan entre versiones.
 const MEDIA = 'gymef-media-v1';
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' pide cada archivo al servidor: sin esto podía guardarse como versión nueva una copia vieja
+  // que el navegador aún tenía en su caché, y la app quedaba mezclada hasta la siguiente publicación.
+  e.waitUntil(caches.open(CACHE)
+    .then((c) => c.addAll(SHELL.map((url) => new Request(url, { cache: 'reload' }))))
+    .then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys()

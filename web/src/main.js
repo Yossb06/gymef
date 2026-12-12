@@ -11,7 +11,7 @@ import { HistoryList, HistoryDetail } from './screens/history.js';
 import { ProgressView, ExerciseProgress } from './screens/progress.js';
 import { BodyView } from './screens/body.js';
 import { MoreView } from './screens/more.js';
-import { cloud, activeProfileID } from './session.js';
+import { cloud, activeProfileID, rememberedAccount, rememberAccount, hasStoredSession } from './session.js';
 import { applyAppearance } from './theme.js';
 import { setSpanishNames } from './catalog.js';
 import { warmOffline } from './media.js';
@@ -69,7 +69,9 @@ function Main() {
     if (store.mode === 'cloud' && !store.lastPulled) {
       return html`<div class="login"><div class="card center stack">
         <b>Descargando tus datos…</b>
-        <p class="muted small" style="margin:0">${store.sync.state === 'syncing' ? 'Un momento.' : 'No hay conexión. Conéctate a internet para descargar tu cuenta la primera vez.'}</p>
+        <p class="muted small" style="margin:0">${store.sync.state === 'syncing' ? 'Un momento.'
+          : store.sync.state === 'error' ? `No se pudo descargar: ${store.sync.error}`
+          : 'No hay conexión. Conéctate a internet para descargar tu cuenta la primera vez.'}</p>
         <button class="btn block" onClick=${() => store.syncNow()}>Reintentar</button>
       </div></div>`;
     }
@@ -86,27 +88,42 @@ function App() {
   const [phase, setPhase] = useState('loading');
   const [error, setError] = useState(null);
   useEffect(() => {
-    let current = null;
-    async function openFor(session) {
-      if (!cloud) { await store.open({ mode: 'local' }); setPhase('ready'); return; }
-      if (!session) { if (current) { store.close(); current = null; } setPhase('login'); return; }
-      if (current === session.user.id) return;
-      current = session.user.id;
+    let current = null; // cuenta con la que está abierto el almacén
+    // Abrir y cerrar van en fila: un cambio de sesión nunca se cruza con otro a medias.
+    let queue = Promise.resolve();
+    const serial = (work) => { queue = queue.then(work).catch(setError); };
+    async function openFor(user) {
+      if (current === user.id) { store.syncNow(); return; }
+      if (current) await store.close();
+      current = user.id;
       setPhase('loading');
-      await store.open({ mode: 'cloud', client: cloud, user: session.user });
+      await store.open({ mode: 'cloud', client: cloud, user });
       setPhase('ready');
     }
-    const start = async () => {
-      try {
-        if (!cloud) return openFor(null);
-        const { data: { session } } = await cloud.auth.getSession();
-        await openFor(session);
-        cloud.auth.onAuthStateChange((_event, next) => { openFor(next).catch(setError); });
-      } catch (e) { setError(e); }
-    };
-    start();
+    async function signedOut() {
+      if (current) { await store.close(); current = null; }
+      rememberAccount(null);
+      setPhase('login');
+    }
+    serial(async () => {
+      if (!cloud) { await store.open({ mode: 'local' }); setPhase('ready'); return; }
+      // Primero lo guardado en el teléfono: la app abre al instante, también sin señal y con la sesión caducada
+      // (Supabase la renueva cada hora y, sin internet, tardaba cerca de un minuto en rendirse y pedía la contraseña).
+      const known = rememberedAccount();
+      if (known) await openFor(known); else setPhase('login');
+      cloud.auth.onAuthStateChange((_event, session) => {
+        // Aquí dentro no se espera al cliente de Supabase (bloquearía su candado interno): el trabajo va a la fila.
+        serial(async () => {
+          if (session?.user) { rememberAccount(session.user); await openFor(session.user); }
+          // Sin sesión pero con su llave aún guardada: no se pudo renovar por falta de internet; se sigue trabajando
+          // con lo del teléfono. Si la llave ya no está, se cerró la sesión (o el servidor la rechazó).
+          else if (!hasStoredSession()) await signedOut();
+        });
+      });
+    });
   }, []);
-  if (error) return html`<div class="login"><div class="card center"><h3>No se pudo abrir el almacenamiento.</h3><p class="muted">${String(error.message ?? error)}</p><p class="muted small">Tus datos no se han borrado. Recarga la página.</p></div></div>`;
+  if (error) return html`<div class="login"><div class="card center"><h3>No se pudo abrir el almacenamiento.</h3><p class="muted">${String(error.message ?? error)}</p><p class="muted small">Tus datos no se han borrado. Recarga la página.</p>
+    <button class="btn block" style="margin-top:12px" onClick=${() => location.reload()}>Recargar</button></div></div>`;
   if (phase === 'loading') return html`<div class="login"><p class="center muted">Cargando…</p></div>`;
   if (phase === 'login') return html`<${Login} />`;
   return html`<${Main} />`;

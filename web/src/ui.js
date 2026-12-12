@@ -1,4 +1,4 @@
-import { html, useState, useEffect, useRef } from '../vendor/preact-htm.js';
+import { html, useState, useEffect, useLayoutEffect, useRef } from '../vendor/preact-htm.js';
 import { store } from './store.js';
 import { UserError } from './data.js';
 import { confettiColors } from './theme.js';
@@ -12,10 +12,12 @@ export function useStore() {
 export function useHash() {
   const [hash, setHash] = useState(location.hash);
   useEffect(() => {
-    const on = () => { setHash(location.hash); window.scrollTo(0, 0); };
+    const on = () => setHash(location.hash);
     addEventListener('hashchange', on);
     return () => removeEventListener('hashchange', on);
   }, []);
+  // Con la pantalla nueva ya pintada: arriba del todo, o donde se había quedado si se vuelve atrás.
+  useLayoutEffect(() => { window.scrollTo(0, landing); }, [hash]);
   return hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
 }
 // Profundidad dentro de la app guardada en history.state: «Atrás» nunca sale de la app
@@ -23,11 +25,21 @@ export function useHash() {
 let depth = history.state?.gymDepth ?? 0;
 let replacing = false;
 if (history.state?.gymDepth == null) history.replaceState({ gymDepth: 0 }, '');
+// Al volver atrás (de un ejercicio a la lista, por ejemplo) la pantalla regresa a la altura en que estaba,
+// en vez de empezar siempre desde arriba.
+const scrolls = new Map();
+let shown = location.hash;
+let landing = 0;
+try { history.scrollRestoration = 'manual'; } catch {}
 addEventListener('hashchange', () => {
+  const before = depth;
   const known = history.state?.gymDepth;
   if (known != null) depth = known;
   else { if (!replacing) depth += 1; history.replaceState({ gymDepth: depth }, ''); }
   replacing = false;
+  scrolls.set(shown, window.scrollY);
+  shown = location.hash;
+  landing = known != null && depth < before ? scrolls.get(shown) ?? 0 : 0;
 });
 export const go = (path) => { location.hash = `#/${path}`; };
 /** Cambia de pantalla sin añadir un paso a «Atrás» (p. ej. pasar al siguiente ejercicio). */
@@ -108,7 +120,7 @@ function DialogView({ d, close }) {
 }
 
 // ---------- Componentes ----------
-export const VERSION = '2026-11-19.3c862b1';
+export const VERSION = '2026-12-11.24e2a1a';
 
 /** Zona donde se puede soltar un archivo arrastrado desde Finder (alternativa al selector de archivos). */
 export function DropZone({ onFile, children }) {
@@ -223,10 +235,11 @@ export function Sheet({ title, onClose, right, children }) {
       </div>
     </div>`;
 }
-export const Segmented = ({ options, value, onChange }) => html`
+/** `titles` (opcional): nombre completo de cada opción para lectores de pantalla cuando la etiqueta va abreviada. */
+export const Segmented = ({ options, value, onChange, titles }) => html`
   <div class="segmented" role="tablist">
     ${Object.entries(options).map(([k, label]) => html`
-      <button type="button" role="tab" aria-selected=${k === value} class=${k === value ? 'on' : ''} onClick=${() => onChange(k)}>${label}</button>`)}
+      <button type="button" role="tab" aria-selected=${k === value} aria-label=${titles?.[k]} class=${k === value ? 'on' : ''} onClick=${() => onChange(k)}>${label}</button>`)}
   </div>`;
 /** `group`: para botones/opciones (un <label> activaría el primer botón al tocar el título). */
 export const Field = ({ label, children, group }) => (group

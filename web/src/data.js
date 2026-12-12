@@ -29,15 +29,19 @@ export function setBirthday(profileID, monthDay) {
   store.update('profiles', profileID, { birthday: monthDay });
 }
 const monthDayOf = (date) => `${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
+// Quien nació un 29 de febrero celebra el 28 los años que no son bisiestos.
+const isLeap = (year) => (year % 4 === 0 && year % 100 !== 0) || year % 400 === 0;
+const celebrates = (p, date) => p.birthday === monthDayOf(date)
+  || (p.birthday === '02-29' && monthDayOf(date) === '02-28' && !isLeap(date.getFullYear()));
 /** Perfiles que cumplen años hoy. */
-export const birthdaysToday = (date = new Date()) => profiles().filter((p) => p.birthday === monthDayOf(date));
+export const birthdaysToday = (date = new Date()) => profiles().filter((p) => celebrates(p, date));
 /** Próximos cumpleaños en los siguientes `days` días (sin contar hoy), del más cercano al más lejano. */
 export function upcomingBirthdays(days = 14, date = new Date()) {
   const start = new Date(date); start.setHours(0, 0, 0, 0);
   const list = [];
   for (let i = 1; i <= days; i += 1) {
     const d = new Date(start); d.setDate(d.getDate() + i);
-    for (const p of profiles()) if (p.birthday === monthDayOf(d)) list.push({ profile: p, inDays: i, date: d });
+    for (const p of profiles()) if (celebrates(p, d)) list.push({ profile: p, inDays: i, date: d });
   }
   return list;
 }
@@ -609,6 +613,10 @@ export function lastPerformanceText(last, unit) {
     reps: last.sets.map((s) => s.reps).join(' / '),
     date: D.formatDate(last.date, { day: 'numeric', month: 'long' }),
     weights,
+    // Una sola línea: «40 kg × 8 / 8 / 7», o serie a serie si las cargas fueron distintas («32,5 × 7 · 40 × 7 kg»).
+    line: D.zeroLoad(last.loadType) ? `${last.sets.map((s) => s.reps).join(' / ')} reps`
+      : same ? `${prefix}${D.display(weights[0])} ${unit}${suffix} × ${last.sets.map((s) => s.reps).join(' / ')}`
+      : `${last.sets.map((s, i) => `${prefix}${D.display(weights[i])} × ${s.reps}`).join(' · ')} ${unit}${suffix}`,
     // Equivalencia solo informativa en la otra unidad (p. ej. «= 36,3 kg»); nunca cambia lo registrado.
     converted: D.zeroLoad(last.loadType) || !D.isUnit(unit) || !same ? null
       : `= ${D.display(Math.round(D.convert(weights[0], unit, unit === 'kg' ? 'lb' : 'kg') * 10) / 10)} ${unit === 'kg' ? 'lb' : 'kg'}`,
@@ -728,7 +736,11 @@ export function recordFeedback(owner, setID) {
   if (!session || session.profileID !== owner || session.status !== 'active') return [];
   const history = progress(owner).groups.flatMap((g) => g.sets);
   const current = progressSessions(owner).find((s) => s.id === session.id).sets;
-  return D.recordEvents([...history, ...current], D.isUnit(record.unit) ? record.unit : 'kg').filter((r) => r.set.id === setID);
+  // La primera vez que se hace un ejercicio no hay marca que superar: no se anuncia como récord
+  // (igual que en el resumen de la familia).
+  const known = new Set(history.map((s) => D.keyId(s.key)));
+  return D.recordEvents([...history, ...current], D.isUnit(record.unit) ? record.unit : 'kg')
+    .filter((r) => r.set.id === setID && known.has(D.keyId(r.set.key)));
 }
 
 // ---------- Cuerpo ----------
@@ -795,7 +807,16 @@ export function deleteMembership(owner, id) {
   store.remove('memberships', id);
 }
 /** Fin del periodo pagado: la fecha de pago más los meses. */
-export function membershipEnd(m) { const d = new Date(m.paidAt); d.setMonth(d.getMonth() + m.months); return d.getTime(); }
+export function membershipEnd(m) {
+  // Mismo día del mes, `months` meses después; si ese mes es más corto, su último día
+  // (pagar un 31 de enero vence el 28 de febrero, no el 3 de marzo).
+  const d = new Date(m.paidAt);
+  const day = d.getDate();
+  d.setDate(1);
+  d.setMonth(d.getMonth() + m.months);
+  d.setDate(Math.min(day, new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate()));
+  return d.getTime();
+}
 /** El último pago, cuándo vence y cuántos días faltan (negativo si ya venció). */
 export function membershipStatus(owner, now = Date.now()) {
   const last = memberships(owner)[0];
@@ -851,27 +872,32 @@ export function setExerciseLoad(exerciseID, loadType, equipment) {
 }
 
 // ---------- Actividad de la familia ----------
-/** Entrenamientos terminados y récords de todos los perfiles en los últimos `days` días, del más reciente. */
+/**
+ * Entrenamientos terminados por todos los perfiles en los últimos `days` días, del más reciente, cada uno con los
+ * récords de carga que se lograron en él: { id, profile, date, mood, dayName, sets, duration, records: [{ name, label }] }.
+ */
 export function familyActivity(days = 7) {
   const since = Date.now() - days * 864e5;
   const events = [];
   for (const p of profiles()) {
-    for (const s of sessions(p.id)) {
-      if (s.status !== 'completed' || (s.endedAt ?? s.startedAt) < since) continue;
-      const sets = sessionExercises(s.id).reduce((a, we) => a + setsOf(we.id).length, 0);
-      events.push({ id: `w-${s.id}`, kind: 'workout', profile: p, date: s.endedAt ?? s.startedAt, mood: s.mood,
-        title: `terminó ${s.dayNameSnapshot}`, detail: `${sets} series${s.endedAt ? ` · ${D.formatDuration(s.endedAt - s.startedAt)}` : ''}` });
-    }
-    const seen = new Set();
+    const recent = sessions(p.id).filter((s) => s.status === 'completed' && (s.endedAt ?? s.startedAt) >= since);
+    if (!recent.length) continue;
     const data = progress(p.id);
     // La primera vez que se hace un ejercicio no cuenta como récord para el resumen familiar.
     const firsts = new Set(data.groups.map((g) => `${g.id}|${g.sets[0]?.sessionID}`));
+    const records = new Map(); // sesión → ejercicio → mejor récord de carga de ese día
     for (const r of data.records) {
-      const key = `${D.keyId(r.set.key)}|${r.set.sessionID}`;
-      if (r.metric !== 'load' || r.set.date < since || firsts.has(key)) continue;
-      if (seen.has(key)) continue;
-      seen.add(key);
-      events.push({ id: `r-${r.set.id}`, kind: 'record', profile: p, date: r.set.confirmedAt, title: `nuevo récord en ${r.set.name}`, detail: D.setProgressLabel(r.set) });
+      const key = D.keyId(r.set.key);
+      if (r.metric !== 'load' || firsts.has(`${key}|${r.set.sessionID}`)) continue;
+      if (!records.has(r.set.sessionID)) records.set(r.set.sessionID, new Map());
+      const best = records.get(r.set.sessionID);
+      if (!(best.get(key)?.value > r.value)) best.set(key, { value: r.value, name: r.set.name, label: D.setProgressLabel(r.set) });
+    }
+    for (const s of recent) {
+      events.push({ id: s.id, profile: p, date: s.endedAt ?? s.startedAt, mood: s.mood, dayName: s.dayNameSnapshot,
+        sets: sessionExercises(s.id).reduce((a, we) => a + setsOf(we.id).length, 0),
+        duration: s.endedAt ? s.endedAt - s.startedAt : null,
+        records: [...(records.get(s.id)?.values() ?? [])] });
     }
   }
   return events.sort((a, b) => b.date - a.date);

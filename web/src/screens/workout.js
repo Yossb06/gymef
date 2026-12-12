@@ -109,7 +109,7 @@ export function SessionView({ owner }) {
       const ok = await confirmDialog('Aún tienes ejercicios sin completar.', { message: '¿Finalizar de todos modos?', confirm: 'Finalizar' });
       if (!ok) return;
     }
-    run(() => { data.finishWorkout(active.id, owner); restTimer.skip(); sessionStorage.setItem(LAST_FINISHED, active.id); });
+    run(() => { data.finishWorkout(active.id, owner); restTimer.skip(); sessionStorage.setItem(LAST_FINISHED, active.id); window.scrollTo(0, 0); });
   }
   async function cancel() {
     const ok = await confirmDialog('¿Cancelar entrenamiento?', { message: 'Se conservarán las series registradas. No se usarán para sugerencias.', confirm: 'Cancelar y conservar series', cancel: 'Seguir entrenando', danger: true });
@@ -133,8 +133,8 @@ export function SessionView({ owner }) {
           ${data.blocks(exercises).map((block) => {
             const rows = block.map((we) => html`<${ExerciseLabel} we=${we} now=${we === now} next=${we === following} href=${`entreno/${we.id}`} />`);
             const live = block.filter((e) => !e.isReplaced);
-            return live.length > 1 ? html`<div class="block">
-              <div class="block-head"><span class="spacer"><b>${data.blockName(live.length)}</b> · sin descanso entre ellos</span>
+            return live.length > 1 ? html`<div class="superset">
+              <div class="superset-head"><span class="spacer"><b>${data.blockName(live.length)}</b> · sin descanso entre ellos</span>
                 <button class="btn plain" onClick=${() => run(() => data.ungroupSessionExercises(active.id, owner, block[0].group))}>Separar</button></div>
               ${rows}</div>` : rows;
           })}
@@ -246,8 +246,12 @@ export function SetInputs({ load, unit, increment, weight, reps, setWeight, setR
       onUse=${(w) => { setWeight(D.inputNumber(w)); setTools(false); }} onClose=${() => setTools(false)} />`}`;
 }
 
+/** Sugerencia para hoy: el titular siempre a la vista; la explicación se abre al tocarla (para no tapar los campos). */
 function ProgressionCard({ p }) {
-  return html`<div class="suggest"><div class="k">${D.PROGRESSION_TITLES[p.kind]}</div><div><b>${D.progressionCompact(p)}</b></div><div class="small muted">${p.explanation}</div></div>`;
+  return html`<details class="suggest">
+    <summary><span class="k">${D.PROGRESSION_TITLES[p.kind]}</span><span class="why">¿Por qué? ›</span><b>${D.progressionCompact(p)}</b></summary>
+    <div class="small muted">${p.explanation}</div>
+  </details>`;
 }
 
 export function ExerciseView({ owner, id }) {
@@ -364,6 +368,15 @@ function ExerciseScreen({ owner, we }) {
     best.e1rm && `1RM est. ${D.display(Math.round(best.e1rm.value * 10) / 10)} ${D.keyLoadLabel(best.key)}`,
   ].filter(Boolean).join(' · ');
 
+  // Lo que no hace falta para registrar la serie va debajo de los campos, para que peso y repeticiones
+  // queden a la vista sin desplazar la pantalla.
+  const tips = [
+    bestLabel && html`<div class="small">🏆 Tu mejor marca: <b>${bestLabel}</b></div>`,
+    canRecord && we.loadType === 'unspecified' && we.originalExerciseID && html`
+      <button class="link-btn" onClick=${() => setSheet('loads')}>💡 Este ejercicio no tiene tipo de carga. <b>Defínelo aquí</b> para recibir sugerencias de subir peso y récords desde tu próximo entrenamiento.</button>`,
+    data.exercise(we.originalExerciseID) && html`<button class="link-btn" onClick=${() => setSheet('guide')}>¿No sabes cómo hacerlo? <b>Ver cómo se hace</b></button>`,
+  ].filter(Boolean);
+
   const setNumber = records.length + 1;
   const totalSets = Math.max(we.targetSets, setNumber);
   // Lo que toca después del descanso: la siguiente serie, el siguiente ejercicio o terminar.
@@ -388,18 +401,14 @@ function ExerciseScreen({ owner, we }) {
         <div class="hstack" style="align-items:flex-start"><div class="spacer">
           <div style="font-size:22px;font-weight:800;letter-spacing:-0.01em">${N(we.name)}</div>
           <div class="muted"><b>${cardio ? `${we.targetSets > 1 ? `${we.targetSets} × ` : ''}${we.repsMin}–${we.repsMax} min` : `${we.targetSets} × ${we.repsMin}–${we.repsMax}`}</b>${we.restSeconds ? ` · descanso ${D.display(we.restSeconds / 60)} min` : ''}</div>
-          ${block && html`<div class="block-tag"><b>${data.blockName(block.length)}</b><span>${block.map((e, i) => html`${i > 0 ? ' → ' : ''}<span style=${e.id === we.id ? 'color:var(--text);font-weight:700' : ''}>${N(e.name)}</span>`)}</span></div>`}
-          ${data.exercise(we.originalExerciseID) && html`<button class="link-btn" onClick=${() => setSheet('guide')}>¿No sabes cómo hacerlo? <b>Ver cómo se hace</b></button>`}
+          ${block && html`<div class="superset-tag"><b>${data.blockName(block.length)}</b><span>${block.map((e, i) => html`${i > 0 ? ' → ' : ''}<span style=${e.id === we.id ? 'color:var(--text);font-weight:700' : ''}>${N(e.name)}</span>`)}</span></div>`}
+          ${data.setupSummary(pref) && html`<div class="small muted">${data.setupSummary(pref)}</div>`}
           ${we.isReplaced && html`<div class="small muted">Sustituido · series conservadas</div>`}
           </div>
           ${data.exercise(we.originalExerciseID) && html`<${ExerciseVisual} exercise=${data.exercise(we.originalExerciseID)} compact onClick=${() => setSheet('guide')} />`}
         </div>
         ${!we.isReplaced && html`<${PreviousBox} last=${previous} unit=${unit} cardio=${cardio} onUse=${canRecord && needsSet ? usePrevious : null} />`}
         ${!we.isReplaced && !['noHistory', 'historyOnly'].includes(progression.kind) && html`<${ProgressionCard} p=${progression} />`}
-        ${bestLabel && html`<div class="small">🏆 Tu mejor marca: <b>${bestLabel}</b></div>`}
-        ${canRecord && we.loadType === 'unspecified' && we.originalExerciseID && html`
-          <button class="link-btn" style="text-align:left" onClick=${() => setSheet('loads')}>💡 Este ejercicio no tiene tipo de carga. <b>Defínelo aquí</b> para recibir sugerencias de subir peso y récords desde tu próximo entrenamiento.</button>`}
-        ${data.setupSummary(pref) && html`<div class="small">Tu configuración: ${data.setupSummary(pref)}</div>`}
         ${session?.status !== 'active' && html`<button class="btn plain" onClick=${() => setSheet('choose')}>Ejercicio ${position + 1} de ${exercises.length}</button>`}
       </div>
 
@@ -428,6 +437,8 @@ function ExerciseScreen({ owner, we }) {
             </div>`)}
         </div>
       <//>
+
+      ${tips.length > 0 && html`<div class="card stack exercise-tips">${tips}</div>`}
 
       <${Section} title="Detalles">
         <div class="list">
@@ -468,9 +479,8 @@ export function PreviousBox({ last, unit, onUse, cardio = false }) {
   return html`
     <div class="prev-box">
       <div class="spacer">
-        ${text.weight && html`<div><span class="muted">Peso anterior:</span> <b>${text.weight}</b>${text.converted && html` <span class="muted small">(${text.converted})</span>`}</div>`}
-        <div><span class="muted">Repeticiones anteriores:</span> <b>${text.reps}</b></div>
-        <div class="small muted">${text.date}</div>
+        <div class="small muted">La vez pasada · ${text.date}</div>
+        <div><b>${text.line}</b>${text.converted && html` <span class="muted small">(${text.converted})</span>`}</div>
       </div>
       ${onUse && html`<button class="btn" onClick=${onUse}>Usar</button>`}
     </div>`;

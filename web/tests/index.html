@@ -7,14 +7,22 @@
   <style>body { font: 15px/1.5 -apple-system, sans-serif; margin: 24px; } .ok { color: #248a3d; } .fail { color: #d70015; }</style>
 </head>
 <body>
-  <h1>Pruebas de reglas</h1>
-  <pre id="out">Ejecutando…</pre>
+  <h1>Pruebas de GymE&amp;F</h1>
+  <h2>Reglas</h2>
+  <pre id="domain">Ejecutando…</pre>
+  <h2>Almacén y sincronización (nube simulada)</h2>
+  <pre id="store">Ejecutando…</pre>
   <script type="module">
-    import { run } from './domain.test.js';
-    const { tests, failures } = run();
-    const out = document.getElementById('out');
-    out.className = failures.length ? 'fail' : 'ok';
-    out.textContent = failures.length ? `${failures.length} de ${tests} fallaron:\n${failures.join('\n')}` : `${tests} pruebas correctas`;
+    import { run as domain } from './domain.test.js';
+    import { run as store } from './store.test.js';
+    const show = (id, { tests, failures }) => {
+      const out = document.getElementById(id);
+      out.className = failures.length ? 'fail' : 'ok';
+      out.textContent = failures.length ? `${failures.length} de ${tests} fallaron:\n${failures.join('\n')}` : `${tests} pruebas correctas`;
+    };
+    show('domain', domain());
+    show('store', await store());
+    document.body.dataset.done = 'true';
   </script>
 </body>
 </html>

@@ -35,7 +35,11 @@ export function MoreView({ owner }) {
   const signOut = async () => {
     const pending = store.sync.pending;
     if (await confirmDialog('¿Cerrar sesión en este dispositivo?', { message: pending ? `Hay ${pending} cambios sin subir; se perderán si cierras sesión sin conexión.` : 'Tus datos siguen en la nube.', confirm: 'Cerrar sesión', danger: !!pending }))
-      await cloud.auth.signOut();
+    {
+      // Sin conexión el servidor no puede cerrar la sesión y supabase la deja abierta: se avisa en vez de no hacer nada.
+      const { error } = await cloud.auth.signOut().catch((e) => ({ error: e }));
+      if (error) toast('No se pudo cerrar sesión sin conexión. Inténtalo con internet.');
+    }
   };
   const date = new Date().toISOString().slice(0, 10);
   const look = { ...DEFAULT_APPEARANCE, ...(me.appearance ?? {}) };
